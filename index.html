@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مشوار - رتب طلعتك في 30 ثانية</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#10b981" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .container { max-width: 480px; margin: 0 auto; }
+    header { text-align: center; padding: 16px 0 24px; }
+    header h1 { margin: 0; font-size: 2rem; color: var(--accent); }
+    header p { margin: 6px 0 0; color: var(--muted); font-size: 0.95rem; }
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 16px;
+      border: 1px solid #334155;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      font-size: 1rem;
+      margin-top: 8px;
+    }
+    input, select { background: #0f172a; color: var(--text); }
+    button {
+      background: var(--accent);
+      color: #022c22;
+      font-weight: bold;
+      border: none;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    .btn-secondary { background: #334155; color: var(--text); }
+    .place-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px;
+      background: #0f172a;
+      border-radius: 12px;
+      margin-top: 10px;
+    }
+    .place-info h3 { margin: 0 0 4px; font-size: 1rem; }
+    .place-info small { color: var(--muted); }
+    .vote-btn {
+      width: auto;
+      margin: 0;
+      padding: 8px 14px;
+      font-size: 0.9rem;
+    }
+    .hidden { display: none; }
+    .room-badge {
+      display: inline-block;
+      background: #064e3b;
+      color: #6ee7b7;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>مشوار</h1>
+      <p>رتب طلعتك مع أصدقائك في الخرج خلال 30 ثانية</p>
+    </header>
+
+    <div id="setup-view" class="card">
+      <label>اسمك</label>
+      <input id="userName" type="text" placeholder="مثال: طارق" />
+      <button onclick="createRoom()">إنشاء غرفة جديدة</button>
+    </div>
+
+    <div id="room-view" class="hidden">
+      <div class="card">
+        <span id="roomCodeBadge" class="room-badge"></span>
+        <h2 style="margin:4px 0 12px; font-size:1.2rem;">اختر أو اقترح مكاناً</h2>
+        <div id="placesList"></div>
+        <button class="btn-secondary" onclick="shareWhatsApp()" style="margin-top:14px;">
+          مشاركة الرابط في واتساب
+        </button>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 8px;">إضافة اقتراح جديد</h3>
+        <input id="newPlaceName" type="text" placeholder="اسم الكافيه أو المطعم في الخرج" />
+        <select id="newPlaceBudget">
+          <option value="اقتصادي">اقتصادي</option>
+          <option value="متوسط">متوسط</option>
+          <option value="مرتفع">مرتفع</option>
+        </select>
+        <button onclick="addPlace()">إضافة للقائمة</button>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 8px;">حاسبة القطة السريعة</h3>
+        <input id="totalBill" type="number" placeholder="إجمالي الفاتورة (ريال)" />
+        <input id="peopleCount" type="number" placeholder="عدد الأشخاص" />
+        <button onclick="calcSplit()">احسب القطة</button>
+        <p id="splitResult" style="margin:10px 0 0; color:#6ee7b7; font-weight:bold;"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    let currentRoom = '';
+    const defaultPlaces = [
+      { id: 1, name: 'كافيه مختص - طريق الملك فهد', budget: 'متوسط', votes: 0 },
+      { id: 2, name: 'ممشى الخرج', budget: 'اقتصادي', votes: 0 },
+      { id: 3, name: 'برج الخرج والمنطقة المحيطة', budget: 'اقتصادي', votes: 0 }
+    ];
+    let places = [...defaultPlaces];
+
+    function createRoom() {
+      currentRoom = Math.floor(1000 + Math.random() * 9000).toString();
+      document.getElementById('setup-view').classList.add('hidden');
+      document.getElementById('room-view').classList.remove('hidden');
+      document.getElementById('roomCodeBadge').textContent = 'رقم الغرفة: #' + currentRoom;
+      renderPlaces();
+    }
+
+    function renderPlaces() {
+      const list = document.getElementById('placesList');
+      list.innerHTML = '';
+      places.sort((a, b) => b.votes - a.votes).forEach((place) => {
+        const div = document.createElement('div');
+        div.className = 'place-item';
+        div.innerHTML = `
+          <div class="place-info">
+            <h3>${place.name}</h3>
+            <small>${place.budget} • الأصوات: ${place.votes}</small>
+          </div>
+          <button class="vote-btn" onclick="vote(${place.id})">تصويت</button>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    function vote(id) {
+      const target = places.find(p => p.id === id);
+      if (target) {
+        target.votes += 1;
+        renderPlaces();
+      }
+    }
+
+    function addPlace() {
+      const name = document.getElementById('newPlaceName').value.trim();
+      const budget = document.getElementById('newPlaceBudget').value;
+      if (!name) return;
+      places.push({ id: Date.now(), name, budget, votes: 1 });
+      document.getElementById('newPlaceName').value = '';
+      renderPlaces();
+    }
+
+    function calcSplit() {
+      const total = parseFloat(document.getElementById('totalBill').value);
+      const count = parseInt(document.getElementById('peopleCount').value, 10);
+      if (!total || !count || count <= 0) return;
+      const perPerson = (total / count).toFixed(2);
+      document.getElementById('splitResult').textContent = `على كل شخص: ${perPerson} ريال`;
+    }
+
+    function shareWhatsApp() {
+      const url = window.location.href;
+      const text = encodeURIComponent(`انضم لغرفة مشوار (#${currentRoom}) لنصوّت على مكان الطلعة:\n${url}`);
+      window.open(`https://wa.me/?text=${text}`, '_blank');
+    }
+  </script>
+</body>
+</html>
